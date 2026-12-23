@@ -39,6 +39,7 @@ textarea{width:100%;min-height:80px;border-radius:12px;padding:12px;background:#
     <input type="file" id="file" accept="image/*" capture="environment">
     <img id="preview" alt="">
     <button id="micBtn">🎤 લક્ષણ બોલો (ગુજરાતી)</button>
+    <div class="small">અવાજ માટે Chrome અને ઇન્ટરનેટ જરૂરી છે.</div>
     <textarea id="sym" placeholder="અથવા લખો: પાન પર કથ્થાઈ ડાઘ છે, પાન સુકાઈ રહ્યા છે..."></textarea>
     <button class="primary" id="go">ચકાસો</button>
   </div>
@@ -122,9 +123,11 @@ const LEX_EMBEDDED={
 const CLASSES = ["Alternaria_Blight","Hairy_Caterpillar","Healthy"];
 let KB=null, LEX=null, session=null;
 const SZ=128, MEAN=[0.485,0.456,0.406], STD=[0.229,0.224,0.225];
+const CONCEPT_GU={spots:"ડાઘ",rings:"ગોળ રેખા",yellow:"પીળાશ",dry:"સુકાઈ",holes:"છિદ્ર",insect:"ઈયળ કે કીડા",droppings:"મળ",healthy:"તંદુરસ્ત પાન",powder:"સફેદ ભૂકી"};
 const ABSTAIN_P=0.55, ABSTAIN_MARGIN=0.15, LAMBDA=0.5;
 
 async function boot(){
+  document.getElementById("out").innerHTML='<div class="card"><span class="pill">મોડેલ લોડ થઈ રહ્યું છે...</span><p class="small">પહેલી વાર થોડી વાર લાગે છે. ફોનમાં ડેટા ચાલુ રાખો.</p></div>';
   KB = KB_EMBEDDED;
   LEX = LEX_EMBEDDED;
   ort.env.wasm.numThreads = 1;
@@ -186,7 +189,7 @@ function render(res){
   } else {
     html+=`<div class="big">${k.gu}</div>
     <div class="bar"><div style="width:${Math.round(conf*100)}%"></div></div>
-    <div class="small">ખાતરી ${Math.round(conf*100)}%${hits&&hits.length?` · તમે જણાવ્યું: ${hits.join(", ")}`:""} · ${ms} ms</div>
+    <div class="small">ખાતરી ${Math.round(conf*100)}%${hits&&hits.length?` · તમે જણાવ્યું: ${hits.map(h=>CONCEPT_GU[h]||h).join(", ")}`:""}</div>
     <p>${k.why_gu}</p>
     <h3>શું કરવું (સૌથી સસ્તું પહેલા)</h3>`;
     k.steps.forEach((s,i)=>{ html+=`<div class="step"><b>${i+1}.</b> ${s.gu}<div class="cost">ખર્ચ: ${s.cost}</div></div>`; });
@@ -217,7 +220,8 @@ async function go(){
     const abstain = !(conf>=ABSTAIN_P && margin>=ABSTAIN_MARGIN);
     render({probs, cls:CLASSES[idx[0][1]], conf, abstain, src:src.join(" + "), ms, hits:pt?pt.hits:null});
   }catch(e){
-    document.getElementById("out").innerHTML=`<div class="card"><div class="big" style="color:var(--bad)">કંઈક ખોટું થયું</div><p>ફરી પ્રયત્ન કરો. ઇન્ટરનેટ ધીમું હોય તો થોડી વાર લાગે.</p><p class="small">${e.message}</p></div>`;
+    console.error("generation failed", e);
+    document.getElementById("out").innerHTML='<div class="card"><div class="big" style="color:var(--bad)">ચકાસી શકાયું નહીં</div><p>ફરી પ્રયત્ન કરો. ડેટા ધીમો હોય તો થોડી વાર લાગે.</p></div>';
   }finally{ btn.disabled=false; btn.textContent="ચકાસો"; }
 }
 
@@ -231,14 +235,24 @@ document.getElementById("micBtn").onclick=()=>{
   if(!SR){ alert("આ ફોનમાં અવાજ ઓળખ નથી. Chrome વાપરો અથવા લખો."); return; }
   const r=new SR(); r.lang="gu-IN"; r.interimResults=false; r.maxAlternatives=1;
   const btn=document.getElementById("micBtn"); btn.textContent="🎤 સાંભળી રહ્યું છે...";
-  r.onresult=ev=>{ document.getElementById("sym").value=ev.results[0][0].transcript; };
+  r.onresult=ev=>{
+    const tr=(ev.results[0][0].transcript||"").trim();
+    const latin=(tr.match(/[A-Za-z]/g)||[]).length, guj=(tr.match(/[\u0A80-\u0AFF]/g)||[]).length;
+    if(latin>0 && latin>=guj){
+      document.getElementById("sym").value="";
+      alert("તમારા શબ્દો ગુજરાતીમાં સમજાયા નહીં. ફરી બોલો, અથવા નીચે લખો.");
+    } else { document.getElementById("sym").value=tr; }
+  };
   r.onerror=()=>{ alert("અવાજ સમજાયો નહીં. ફરી બોલો અથવા લખો."); };
   r.onend=()=>{ btn.textContent="🎤 લક્ષણ બોલો (ગુજરાતી)"; };
   r.start();
 };
 document.getElementById("go").onclick=go;
 document.getElementById("go").disabled=true;
-boot().catch(e=>{document.getElementById("out").innerHTML=`<div class="card">મોડેલ લોડ ન થયું: ${e.message}</div>`;});
+boot().then(()=>{document.getElementById("out").innerHTML="";}).catch(e=>{
+  console.error("model load failed", e);
+  document.getElementById("out").innerHTML='<div class="card"><div class="big" style="color:var(--bad)">મોડેલ લોડ ન થયું</div><p>ફોનમાં ડેટા ચાલુ છે તે ચકાસો, પછી પાન ફરી ખોલો.</p></div>';
+});
 
 </script>
 </body>
